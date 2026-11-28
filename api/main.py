@@ -27,7 +27,7 @@ from api.security import RateLimitMiddleware, check_agent_bound_key, make_api_ke
 from guardian.config import get_config
 from guardian.core.intent import ActionIntent
 from guardian.decision.engine import DecisionEngine
-from guardian.decision.rules import SUPPORTED_CHAINS
+from guardian.core.chains import SUPPORTED_CHAINS
 from guardian.arc import ARC_CHAIN, ARC_CHAIN_ID, ARC_EXPLORER_URL, ARC_USDC_ADDRESS, ARC_DEMO_AGENT_ID, build_arc_engine, prepare_arc_payment, arc_network_status
 
 logger = logging.getLogger("guardian.api")
@@ -189,20 +189,7 @@ def agent_history(agent_id: str, limit: int = 100, authorization: Optional[str] 
     # keeps this endpoint's cost in the same ballpark as a normal
     # decision instead of unbounded.
     limit = max(1, min(limit, 500))
-    records = engine.history.get(agent_id, limit=limit)
-    return {
-        "agent_id": agent_id,
-        "reputation_score": engine.reputation.score_for(agent_id),
-        "history": [
-            {
-                "intent_id": r.intent_id,
-                "decision": r.decision.value,
-                "risk_score": r.risk_score,
-                "created_at": r.created_at,
-            }
-            for r in records
-        ],
-    }
+    return engine.agent_history(agent_id, limit=limit)
 
 
 _DEMO_SCENARIOS = {
