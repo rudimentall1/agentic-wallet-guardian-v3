@@ -6,6 +6,7 @@ from guardian.decision.engine import DecisionEngine
 from guardian.decision.intent_verification import verify_intent_matches_simulation
 from guardian.intelligence.simulation.providers import SimulationResult
 from guardian.policy.capabilities import Capability, CapabilityRegistry
+from guardian.policy.engine import PolicyEngine
 from guardian.attestation import decision_to_oaa_token
 from guardian.oaa import generate_keypair, verify
 
@@ -32,7 +33,8 @@ registry.grant(Capability(
 # directly here with explicit decimals, same as
 # examples/example_intent_verification.py - this stays a manual step
 # until a decimals provider exists to wire it in for real.
-engine = DecisionEngine(capability_registry=registry)
+policy_engine = PolicyEngine()
+engine = DecisionEngine(capability_registry=registry, policy_engine=policy_engine)
 private_key, public_key = generate_keypair()
 ISSUER = "https://github.com/rudimentall1/agentic-wallet-guardian-v3"
 
@@ -105,7 +107,7 @@ def run_pipeline(label, intent, simulated_calldata_amount=None):
         decision,
         issuer=ISSUER,
         private_key_pem=private_key,
-        policy_engine=engine.policy_engine,
+        policy_engine=policy_engine,
         capability_snapshot=registry.snapshot_for(intent.agent_id),
     )
     _print_attestation(token)
