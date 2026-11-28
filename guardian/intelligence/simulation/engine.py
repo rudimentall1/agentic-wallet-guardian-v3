@@ -29,7 +29,7 @@ from guardian.intelligence.simulation.providers import (
 
 def build_simulation_provider(config) -> SimulationProvider:
     if getattr(config, "simulation_provider", "null") == "rpc":
-        return RpcSimulationProvider(rpc_urls=config.rpc_urls, timeout=config.provider_timeout_seconds)
+        return RpcSimulationProvider(timeout=config.provider_timeout_seconds, rpc_url_for=config.rpc_url_for)
     return NullSimulationProvider()
 
 
