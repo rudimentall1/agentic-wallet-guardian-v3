@@ -104,17 +104,7 @@ def get_agent_history(agent_id: str, limit: int = 100) -> str:
             grows without bound, and returning all of it on every call
             doesn't scale.
     """
-    limit = max(1, min(limit, 500))
-    records = _engine.history.get(agent_id, limit=limit)
-    return json.dumps({
-        "agent_id": agent_id,
-        "reputation_score": _engine.reputation.score_for(agent_id),
-        "history": [
-            {"intent_id": r.intent_id, "decision": r.decision.value,
-             "risk_score": r.risk_score, "created_at": r.created_at}
-            for r in records
-        ],
-    })
+    return json.dumps(_engine.agent_history(agent_id, limit=limit))
 
 
 def main() -> None:
