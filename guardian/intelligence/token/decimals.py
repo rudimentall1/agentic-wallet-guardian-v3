@@ -35,7 +35,7 @@ parameter).
 from __future__ import annotations
 
 import logging
-from typing import Dict, Optional, Protocol, Tuple
+from typing import Callable, Dict, Optional, Protocol, Tuple
 
 logger = logging.getLogger("guardian.token_decimals")
 
@@ -69,8 +69,9 @@ class RpcTokenDecimalsProvider:
 
     name = "rpc"
 
-    def __init__(self, rpc_urls: Dict[str, str], timeout: float = 5.0):
-        self.rpc_urls = rpc_urls
+    def __init__(self, rpc_urls: Optional[Dict[str, str]] = None, timeout: float = 5.0, rpc_url_for: Optional[Callable[[str], Optional[str]]] = None):
+        self._rpc_urls = dict(rpc_urls or {})
+        self._rpc_url_resolver = rpc_url_for
         self.timeout = timeout
         self._clients: Dict[str, object] = {}
         self._cache: Dict[Tuple[str, str], Optional[int]] = {}
@@ -78,7 +79,7 @@ class RpcTokenDecimalsProvider:
     def _client(self, chain: str):
         if chain in self._clients:
             return self._clients[chain]
-        url = self.rpc_urls.get(chain)
+        url = self._rpc_url_resolver(chain) if self._rpc_url_resolver is not None else self._rpc_urls.get(chain)
         if not url:
             raise ValueError(f"No RPC URL configured for chain '{chain}'. Set GUARDIAN_RPC_{chain.upper()}.")
         from web3 import Web3
@@ -117,5 +118,5 @@ class RpcTokenDecimalsProvider:
 
 def build_token_decimals_provider(config) -> TokenDecimalsProvider:
     if getattr(config, "decimals_provider", "null") == "rpc":
-        return RpcTokenDecimalsProvider(rpc_urls=config.rpc_urls, timeout=config.provider_timeout_seconds)
+        return RpcTokenDecimalsProvider(timeout=config.provider_timeout_seconds, rpc_url_for=config.rpc_url_for)
     return NullTokenDecimalsProvider()

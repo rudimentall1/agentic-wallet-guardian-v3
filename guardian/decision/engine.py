@@ -32,7 +32,7 @@ from guardian.decision.scoring import RiskFusionEngine
 from guardian.intelligence.anomaly.analyzer import AnomalyAnalyzer
 from guardian.intelligence.contract.analyzer import ContractAnalyzer, build_contract_provider
 from guardian.intelligence.simulation.engine import SimulationEngine, build_simulation_provider
-from guardian.intelligence.simulation.tx_builder import build_transaction_builder
+from guardian.intelligence.simulation.tx_builder import TransactionBuilder, build_transaction_builder
 from guardian.intelligence.threat.blocklist import AddressList
 from guardian.intelligence.threat.intelligence import ThreatIntelligence
 from guardian.intelligence.token.analyzer import TokenAnalyzer, build_token_provider
@@ -86,8 +86,10 @@ class DecisionEngine:
         anomaly_analyzer: Optional[AnomalyAnalyzer] = None,
         capability_registry: Optional[CapabilityRegistry] = None,
         decimals_provider: Optional[TokenDecimalsProvider] = None,
+        transaction_builder: Optional[TransactionBuilder] = None,
     ):
-        config = config or get_config()
+        config = config if config is not None else get_config()
+        self._config = config
         self.wallet_analyzer = wallet_analyzer or WalletAnalyzer(build_wallet_provider(config))
         self.token_analyzer = token_analyzer or TokenAnalyzer(build_token_provider(config))
         self.contract_analyzer = contract_analyzer or ContractAnalyzer(
@@ -101,7 +103,7 @@ class DecisionEngine:
         # doing its own independent, uncached decimals() lookups for the
         # same token this engine may also look up during intent
         # verification below.
-        self.decimals_provider = decimals_provider or build_token_decimals_provider(config)
+        self._decimals_provider = decimals_provider if decimals_provider is not None else build_token_decimals_provider(config)
         # Only share a *real* decimals provider with tx_builder - passing
         # the NullTokenDecimalsProvider default here would make
         # RpcTransactionBuilder ask it (always None) instead of falling
@@ -113,14 +115,14 @@ class DecisionEngine:
         # opted into yet) - a real Guardian deployment already running
         # before this feature existed.
         shared_decimals_provider = (
-            self.decimals_provider if not isinstance(self.decimals_provider, NullTokenDecimalsProvider) else None
+            self._decimals_provider if not isinstance(self._decimals_provider, NullTokenDecimalsProvider) else None
         )
-        self.tx_builder = build_transaction_builder(config, decimals_provider=shared_decimals_provider)
+        self._tx_builder = transaction_builder if transaction_builder is not None else build_transaction_builder(config, decimals_provider=shared_decimals_provider)
         self.threat_intel = ThreatIntelligence(AddressList(config.sanctioned_addresses_path))
         self.risk_fusion = RiskFusionEngine()
-        self.policy_engine = policy_engine or PolicyEngine()
-        self.history = history or DecisionHistory(build_storage_backend(config))
-        self.reputation = AgentReputation(self.history)
+        self._policy_engine = policy_engine if policy_engine is not None else PolicyEngine()
+        self._history = history if history is not None else DecisionHistory(build_storage_backend(config))
+        self._reputation = AgentReputation(self._history)
         self.anomaly_analyzer = anomaly_analyzer or AnomalyAnalyzer()
         # None (default) means the capability-grant feature is entirely
         # off - evaluate_capability() itself already treats an
@@ -129,6 +131,36 @@ class DecisionEngine:
         # grant_capability() pays zero cost and sees zero behavior
         # change, matching every other opt-in collaborator above.
         self.capability_registry = capability_registry
+
+    def agent_history(self, agent_id: str, limit: int = 100) -> dict:
+        """Return a bounded public history snapshot without exposing storage collaborators."""
+        bounded_limit = max(1, min(int(limit), 500))
+        records = self._history.get(agent_id, limit=bounded_limit)
+        return {
+            "agent_id": agent_id,
+            "reputation_score": self._reputation.score_for(agent_id),
+            "history": [
+                {
+                    "intent_id": record.intent_id,
+                    "decision": record.decision.value,
+                    "risk_score": record.risk_score,
+                    "created_at": record.created_at,
+                }
+                for record in records
+            ],
+        }
+
+    def build_transaction(self, intent: ActionIntent):
+        """Build a transaction through the configured adapter without exposing it."""
+        return self._tx_builder.build(intent)
+
+    def token_decimals_for(self, token_address: str, chain: str) -> Optional[int]:
+        """Resolve token decimals through the configured provider."""
+        return self._decimals_provider.get_decimals(token_address, chain)
+
+    def rpc_url_for(self, chain: str) -> Optional[str]:
+        """Resolve the configured endpoint for one chain."""
+        return self._config.rpc_url_for(chain)
 
     def evaluate(self, intent: ActionIntent) -> Decision:
         # 1. Hard rules can short-circuit straight to BLOCK before we spend
@@ -140,8 +172,8 @@ class DecisionEngine:
         # 2. Build context — reputation/history first, since policy checks need it.
         ctx = EvaluationContext(
             intent=intent,
-            agent_reputation_score=self.reputation.score_for(intent.agent_id),
-            agent_history_size=self.reputation.history_size(intent.agent_id),
+            agent_reputation_score=self._reputation.score_for(intent.agent_id),
+            agent_history_size=self._reputation.history_size(intent.agent_id),
         )
 
         # 3. Collect signals from every intelligence source.
@@ -158,7 +190,7 @@ class DecisionEngine:
         # Never mutates the caller's own intent object.
         sim_intent = intent
         if "data" not in intent.metadata:
-            built = self.tx_builder.build(intent)
+            built = self._tx_builder.build(intent)
             if built is not None:
                 sim_intent = dataclasses_replace(
                     intent,
@@ -178,7 +210,7 @@ class DecisionEngine:
         # Intent verification: does the declared amount actually match
         # what the simulated calldata does? Currently only meaningful for
         # `approve` (see intent_verification.py). token_decimals comes
-        # from self.decimals_provider - NullTokenDecimalsProvider by
+        # from self._decimals_provider - NullTokenDecimalsProvider by
         # default (always None, same "cannot verify" WARN as before this
         # existed), or a real eth_call-backed lookup with
         # GUARDIAN_DECIMALS_PROVIDER=rpc configured. Only ever looked up
@@ -188,7 +220,7 @@ class DecisionEngine:
         # docstring for why that's the right field.
         token_decimals = None
         if intent.action_type == "approve" and looks_like_address(intent.from_token):
-            token_decimals = self.decimals_provider.get_decimals(intent.from_token, intent.chain)
+            token_decimals = self._decimals_provider.get_decimals(intent.from_token, intent.chain)
         intent_verification_violations = verify_intent_matches_simulation(
             intent, sim_result, token_decimals=token_decimals,
         )
@@ -201,13 +233,13 @@ class DecisionEngine:
         # past — must run against history *before* this decision is
         # recorded, which is naturally the case here (recording happens
         # in _finalize, after this).
-        for s in self.anomaly_analyzer.analyze(intent, self.history.get(intent.agent_id)):
+        for s in self.anomaly_analyzer.analyze(intent, self._history.get(intent.agent_id)):
             ctx.add_signal(s)
 
         # 4. Policy evaluation — business rules independent of statistical risk.
         policy_violations: List[PolicyViolation] = (
             hard_violations
-            + self.policy_engine.evaluate(ctx)
+            + self._policy_engine.evaluate(ctx)
             + intent_verification_violations
             + capability_violations
         )
@@ -247,5 +279,5 @@ class DecisionEngine:
             agent_id=intent.agent_id,
             intent_id=intent.intent_id,
         )
-        self.history.record(intent.agent_id, decision, intent)
+        self._history.record(intent.agent_id, decision, intent)
         return decision

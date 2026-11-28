@@ -21,7 +21,7 @@ from guardian.intelligence.wallet.providers import (
 def build_wallet_provider(config) -> WalletDataProvider:
     if config.wallet_provider == "rpc":
         return RpcWalletDataProvider(
-            rpc_urls=config.rpc_urls,
+            rpc_url_for=config.rpc_url_for,
             estimate_age=config.estimate_wallet_age,
             timeout=config.provider_timeout_seconds,
         )

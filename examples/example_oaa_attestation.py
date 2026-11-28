@@ -9,9 +9,11 @@ sys.path.insert(0, ".")
 from guardian.decision.engine import DecisionEngine
 from guardian.core.intent import ActionIntent
 from guardian.attestation import decision_to_oaa_token
+from guardian.policy.engine import PolicyEngine
 from guardian.oaa import generate_keypair, verify
 
-engine = DecisionEngine()
+policy_engine = PolicyEngine()
+engine = DecisionEngine(policy_engine=policy_engine)
 
 intent = ActionIntent(
     agent_id="trading-agent-001",
@@ -36,7 +38,7 @@ token = decision_to_oaa_token(
     # but a deployment with a customized PolicyEngine(policy={...}) would
     # get a correspondingly different, honest fingerprint) - not just
     # rules.py's hard rules, which never change based on operator config.
-    policy_engine=engine.policy_engine,
+    policy_engine=policy_engine,
 )
 print(f"\nOAA token:\n{token}")
 

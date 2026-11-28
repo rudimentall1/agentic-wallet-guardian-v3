@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Dict, Optional, Protocol
+from typing import Callable, Dict, Optional, Protocol
 
 from guardian.core.intent import ActionIntent
 
@@ -86,15 +86,16 @@ class RpcSimulationProvider:
 
     name = "rpc"
 
-    def __init__(self, rpc_urls: Dict[str, str], timeout: float = 5.0):
-        self.rpc_urls = rpc_urls
+    def __init__(self, rpc_urls: Optional[Dict[str, str]] = None, timeout: float = 5.0, rpc_url_for: Optional[Callable[[str], Optional[str]]] = None):
+        self._rpc_urls = dict(rpc_urls or {})
+        self._rpc_url_resolver = rpc_url_for
         self.timeout = timeout
         self._clients: Dict[str, object] = {}
 
     def _client(self, chain: str):
         if chain in self._clients:
             return self._clients[chain]
-        url = self.rpc_urls.get(chain)
+        url = self._rpc_url_resolver(chain) if self._rpc_url_resolver is not None else self._rpc_urls.get(chain)
         if not url:
             raise ValueError(f"No RPC URL configured for chain '{chain}'. Set GUARDIAN_RPC_{chain.upper()}.")
         from web3 import Web3

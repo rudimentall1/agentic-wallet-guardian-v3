@@ -170,10 +170,12 @@ class RpcTransactionBuilder:
 
     name = "rpc"
 
-    def __init__(self, rpc_urls: Dict[str, str], timeout: float = 5.0,
+    def __init__(self, rpc_urls: Optional[Dict[str, str]] = None, timeout: float = 5.0,
                  router_addresses: Optional[Dict[str, str]] = None,
-                 decimals_provider: Optional["TokenDecimalsProvider"] = None):
-        self.rpc_urls = rpc_urls
+                 decimals_provider: Optional["TokenDecimalsProvider"] = None,
+                 rpc_url_for: Optional[Callable[[str], Optional[str]]] = None):
+        self._rpc_urls = dict(rpc_urls or {})
+        self._rpc_url_resolver = rpc_url_for
         self.timeout = timeout
         self._clients: Dict[str, object] = {}
         self.router_addresses = router_addresses or DEFAULT_ROUTER_ADDRESSES
@@ -191,7 +193,7 @@ class RpcTransactionBuilder:
     def _client(self, chain: str):
         if chain in self._clients:
             return self._clients[chain]
-        url = self.rpc_urls.get(chain)
+        url = self._rpc_url_resolver(chain) if self._rpc_url_resolver is not None else self._rpc_urls.get(chain)
         if not url:
             raise ValueError(f"No RPC URL configured for chain '{chain}'. Set GUARDIAN_RPC_{chain.upper()}.")
         from web3 import Web3
@@ -435,7 +437,7 @@ class RpcTransactionBuilder:
 def build_transaction_builder(config, decimals_provider: Optional["TokenDecimalsProvider"] = None) -> TransactionBuilder:
     if getattr(config, "tx_builder_provider", "null") == "rpc":
         return RpcTransactionBuilder(
-            rpc_urls=config.rpc_urls, timeout=config.provider_timeout_seconds,
+            timeout=config.provider_timeout_seconds, rpc_url_for=config.rpc_url_for,
             decimals_provider=decimals_provider,
         )
     return NullTransactionBuilder()
