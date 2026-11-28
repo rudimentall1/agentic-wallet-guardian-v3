@@ -137,7 +137,8 @@ class TestTransactionBuilderIntegratedIntoDecisionEngine(unittest.TestCase):
         try:
             from guardian.config import reload_config
             config = reload_config()
-            engine = DecisionEngine(config=config)
+            builder = RpcTransactionBuilder(rpc_url_for=config.rpc_url_for)
+            engine = DecisionEngine(config=config, transaction_builder=builder)
 
             fake_w3 = MagicMock()
             fake_w3.to_checksum_address.side_effect = lambda a: a
@@ -146,7 +147,7 @@ class TestTransactionBuilderIntegratedIntoDecisionEngine(unittest.TestCase):
                 ContractLogicError("execution reverted: insufficient balance"),  # simulation's eth_call
             ]
 
-            with patch.object(engine.tx_builder, "_client", return_value=fake_w3), \
+            with patch.object(builder, "_client", return_value=fake_w3), \
                  patch.object(engine.simulation_engine.provider, "_client", return_value=fake_w3):
                 intent = ActionIntent(
                     agent_id="a", wallet="0xabc", chain="ethereum", action_type="transfer",
@@ -183,13 +184,14 @@ class TestTransactionBuilderIntegratedIntoDecisionEngine(unittest.TestCase):
         try:
             from guardian.config import reload_config
             config = reload_config()
-            engine = DecisionEngine(config=config)
+            builder = RpcTransactionBuilder(rpc_url_for=config.rpc_url_for)
+            engine = DecisionEngine(config=config, transaction_builder=builder)
 
             fake_w3 = MagicMock()
             fake_w3.to_checksum_address.side_effect = lambda a: a
             fake_w3.eth.call.side_effect = [_decimals_response(18), b""]
 
-            with patch.object(engine.tx_builder, "_client", return_value=fake_w3), \
+            with patch.object(builder, "_client", return_value=fake_w3), \
                  patch.object(engine.simulation_engine.provider, "_client", return_value=fake_w3):
                 intent = ActionIntent(
                     agent_id="a", wallet="0xabc", chain="ethereum", action_type="approve",
@@ -217,13 +219,14 @@ class TestTransactionBuilderIntegratedIntoDecisionEngine(unittest.TestCase):
         try:
             from guardian.config import reload_config
             config = reload_config()
-            engine = DecisionEngine(config=config)
+            builder = RpcTransactionBuilder(rpc_url_for=config.rpc_url_for)
+            engine = DecisionEngine(config=config, transaction_builder=builder)
 
             fake_w3 = MagicMock()
             fake_w3.to_checksum_address.side_effect = lambda a: a
             fake_w3.eth.call.side_effect = [b""]
 
-            with patch.object(engine.tx_builder, "_client", return_value=fake_w3), \
+            with patch.object(builder, "_client", return_value=fake_w3), \
                  patch.object(engine.simulation_engine.provider, "_client", return_value=fake_w3):
                 intent = ActionIntent(
                     agent_id="a", wallet="0xabc", chain="ethereum", action_type="transfer",
