@@ -89,8 +89,7 @@ def check_agent_bound_key(authorization: Optional[str], agent_id: str, config: G
     if config.api_key and secrets.compare_digest(token, config.api_key):
         return  # master key - authorized for any agent_id
 
-    expected = config.agent_api_keys.get(agent_id)
-    if expected is not None and secrets.compare_digest(token, expected):
+    if config.matches_agent_api_key(agent_id, token):
         return
 
     raise HTTPException(status_code=401, detail="Invalid API key for this agent_id")
