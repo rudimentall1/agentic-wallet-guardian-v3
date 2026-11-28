@@ -32,7 +32,7 @@ from guardian.decision.scoring import RiskFusionEngine
 from guardian.intelligence.anomaly.analyzer import AnomalyAnalyzer
 from guardian.intelligence.contract.analyzer import ContractAnalyzer, build_contract_provider
 from guardian.intelligence.simulation.engine import SimulationEngine, build_simulation_provider
-from guardian.intelligence.simulation.tx_builder import build_transaction_builder
+from guardian.intelligence.simulation.tx_builder import TransactionBuilder, build_transaction_builder
 from guardian.intelligence.threat.blocklist import AddressList
 from guardian.intelligence.threat.intelligence import ThreatIntelligence
 from guardian.intelligence.token.analyzer import TokenAnalyzer, build_token_provider
@@ -86,6 +86,7 @@ class DecisionEngine:
         anomaly_analyzer: Optional[AnomalyAnalyzer] = None,
         capability_registry: Optional[CapabilityRegistry] = None,
         decimals_provider: Optional[TokenDecimalsProvider] = None,
+        transaction_builder: Optional[TransactionBuilder] = None,
     ):
         config = config if config is not None else get_config()
         self._config = config
@@ -116,7 +117,7 @@ class DecisionEngine:
         shared_decimals_provider = (
             self._decimals_provider if not isinstance(self._decimals_provider, NullTokenDecimalsProvider) else None
         )
-        self._tx_builder = build_transaction_builder(config, decimals_provider=shared_decimals_provider)
+        self._tx_builder = transaction_builder if transaction_builder is not None else build_transaction_builder(config, decimals_provider=shared_decimals_provider)
         self.threat_intel = ThreatIntelligence(AddressList(config.sanctioned_addresses_path))
         self.risk_fusion = RiskFusionEngine()
         self._policy_engine = policy_engine if policy_engine is not None else PolicyEngine()
@@ -152,6 +153,10 @@ class DecisionEngine:
     def build_transaction(self, intent: ActionIntent):
         """Build a transaction through the configured adapter without exposing it."""
         return self._tx_builder.build(intent)
+
+    def token_decimals_for(self, token_address: str, chain: str) -> Optional[int]:
+        """Resolve token decimals through the configured provider."""
+        return self._decimals_provider.get_decimals(token_address, chain)
 
     def rpc_url_for(self, chain: str) -> Optional[str]:
         """Resolve the configured endpoint for one chain."""
