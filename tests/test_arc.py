@@ -9,12 +9,12 @@ from guardian.policy.engine import PolicyEngine
 
 class TestArcIntegration(unittest.TestCase):
     def test_arc_chain_is_supported(self):
-        from guardian.decision.rules import SUPPORTED_CHAINS
+        from guardian.core.chains import SUPPORTED_CHAINS
         self.assertIn("arc", SUPPORTED_CHAINS)
 
     def test_arc_policy_blocks_large_payment(self):
         cfg = GuardianConfig(storage_backend="memory")
-        cfg.rpc_urls = {"arc": "https://rpc.mainnet.arc.io"}
+        cfg = cfg.with_rpc_url("arc", "https://rpc.mainnet.arc.io")
         engine = DecisionEngine(config=arc_config(cfg), policy_engine=PolicyEngine(dict(ARC_PAYMENT_POLICY)))
         intent = ActionIntent(
             agent_id="arc-test-agent",
