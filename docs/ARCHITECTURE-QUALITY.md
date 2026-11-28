@@ -57,3 +57,28 @@ The first completed scan is [Architecture Audit run #46113421905](https://github
 There is one cycle in `agentic-wallet-guardian-mcp::guardian`; inspect its import direction before changing it. The `tests/` directory is wide (30 entries).
 
 The JSON report and indexer stderr are available in [artifact 15250772415](https://github.com/rudimentall1/agentic-wallet-guardian-v3/actions/runs/46113421905/artifacts/15250772415), retained for 14 days. No application source was changed and no diagnostic was suppressed. Keep this as a dated snapshot rather than a claim about later commits.
+
+## Architecture-boundary remediation — PR #4 (2026-11-28)
+
+Draft PR [#4](https://github.com/rudimentall1/agentic-wallet-guardian-v3/pull/4) addresses the security-sensitive part of the baseline.
+
+### Implemented changes
+
+- Moved `SUPPORTED_CHAINS` to `guardian.core.chains`; `guardian.decision.rules` imports it from the dependency-free core module. `GuardianConfig` no longer imports the decision package while being constructed.
+- Changed `GuardianConfig.agent_api_keys` and `rpc_urls` to private, non-repr fields. `matches_agent_api_key()`, `rpc_url_for()`, and copy-on-write `with_rpc_url()` expose only the required operations. API security no longer reads the key dictionary.
+- Marked master API key, agent-key mapping, RPC mapping, GoPlus key and Postgres DSN as excluded from the dataclass repr.
+- RPC providers accept a narrow `rpc_url_for(chain)` resolver. Their previous `rpc_urls=`` constructor argument remains supported for direct callers/tests, but the provider keeps a private copy and never exposes the endpoint map as a public attribute.
+- Moved Arc integration from direct `DecisionEngine.tx_builder` / `decimals_provider` access to `build_transaction()` and `rpc_url_for()`.
+- Added `DecisionEngine.agent_history()` for bounded history/reputation output. API and MCP handlers no longer reach into the engine's history/reputation collaborators.
+- DecisionEngine collaborators for history, reputation, policy, transaction builder and decimals provider are private. The engine exposes narrow operations for history, transaction building, RPC and token-decimals lookup.
+- OAA examples now inject the exact `PolicyEngine` instance they use into both the decision engine and attestation call. This preserves the attested effective-policy fingerprint without exposing the engine's policy collaborator.
+
+### Diagnostics intentionally not treated as defects
+
+`EvaluationContext.intent`, `EvaluationContext.signals`, and `ActionIntent.metadata` are data carried across policy and reasoning boundaries. They are intentionally observable input/output structures, not hidden secrets or service collaborators. They should remain explicit until a concrete immutability or mutation hazard is demonstrated. The wide `tests/` directory is organizational, not a runtime dependency defect.
+
+### Verification
+
+- RED was confirmed by [CI #46120586780](https://github.com/rudimentall1/agentic-wallet-guardian-v3/actions/runs/46120586780): the new tests failed on the missing `guardian.core.chains` module before implementation.
+- The latest full test run [CI #46121656699](https://github.com/rudimentall1/agentic-wallet-guardian-v3/actions/runs/46121656699) passed on Python 3.11 and 3.12: **269 passed, 8 skipped, 7 warnings** on each version. The `py_compile` sweep for `guardian/` and `api/` completed successfully.
+- The architecture audit workflow is now configured to run for PRs targeting both `main` and the audit baseline branch `chore/deslop-please-architecture-audit`. A fresh scan for PR #4 is pending; do not claim that the module cycle is removed until the analyzer report confirms it.
