@@ -16,7 +16,8 @@ manager / container orchestrator - never commit real secrets.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+import secrets
+from dataclasses import dataclass, field, replace
 from typing import Dict, Optional
 
 from dotenv import load_dotenv
@@ -85,7 +86,7 @@ def _rpc_urls_from_env() -> Dict[str, str]:
     silently rot. Point these at your own node or a provider you trust
     (Alchemy, Infura, QuickNode, a public endpoint from chainlist.org...).
     """
-    from guardian.decision.rules import SUPPORTED_CHAINS
+    from guardian.core.chains import SUPPORTED_CHAINS
 
     urls: Dict[str, str] = {}
     for chain in SUPPORTED_CHAINS:
@@ -107,7 +108,7 @@ class GuardianConfig:
     tx_builder_provider: str = field(default_factory=lambda: os.environ.get("GUARDIAN_TX_BUILDER", "null"))
     decimals_provider: str = field(default_factory=lambda: os.environ.get("GUARDIAN_DECIMALS_PROVIDER", "null"))
 
-    rpc_urls: Dict[str, str] = field(default_factory=_rpc_urls_from_env)
+    _rpc_urls: Dict[str, str] = field(default_factory=_rpc_urls_from_env, repr=False)
     estimate_wallet_age: bool = field(default_factory=lambda: _bool("GUARDIAN_RPC_ESTIMATE_AGE", False))
 
     blockscout_base_url: str = field(
@@ -119,12 +120,12 @@ class GuardianConfig:
     provider_timeout_seconds: float = field(
         default_factory=lambda: float(os.environ.get("GUARDIAN_PROVIDER_TIMEOUT_SECONDS", "5"))
     )
-    goplus_api_key: Optional[str] = field(default_factory=lambda: os.environ.get("GOPLUS_API_KEY") or None)
+    goplus_api_key: Optional[str] = field(default_factory=lambda: os.environ.get("GOPLUS_API_KEY") or None, repr=False)
 
     # --- Storage ---
     storage_backend: str = field(default_factory=lambda: os.environ.get("GUARDIAN_STORAGE_BACKEND", "memory"))
     sqlite_path: str = field(default_factory=lambda: os.environ.get("GUARDIAN_SQLITE_PATH", "data/guardian.db"))
-    postgres_dsn: str = field(default_factory=lambda: os.environ.get("GUARDIAN_POSTGRES_DSN", ""))
+    postgres_dsn: str = field(default_factory=lambda: os.environ.get("GUARDIAN_POSTGRES_DSN", ""), repr=False)
 
     # --- Threat / contract lists (local, operator-maintained files) ---
     sanctioned_addresses_path: str = field(
@@ -144,8 +145,8 @@ class GuardianConfig:
     )
 
     # --- API security ---
-    api_key: Optional[str] = field(default_factory=lambda: os.environ.get("GUARDIAN_API_KEY") or None)
-    agent_api_keys: Dict[str, str] = field(default_factory=_agent_api_keys_from_env)
+    api_key: Optional[str] = field(default_factory=lambda: os.environ.get("GUARDIAN_API_KEY") or None, repr=False)
+    _agent_api_keys: Dict[str, str] = field(default_factory=_agent_api_keys_from_env, repr=False)
     rate_limit_per_minute: int = field(
         default_factory=lambda: int(os.environ.get("GUARDIAN_RATE_LIMIT_PER_MINUTE", "60"))
     )
@@ -163,7 +164,31 @@ class GuardianConfig:
 
     @property
     def auth_enabled(self) -> bool:
-        return bool(self.api_key) or bool(self.agent_api_keys)
+        return bool(self.api_key) or bool(self._agent_api_keys)
+
+    def matches_agent_api_key(self, agent_id: str, candidate: str) -> bool:
+        """Compare a candidate credential without exposing the configured key map."""
+        expected = self._agent_api_keys.get(agent_id)
+        if expected is None or not isinstance(candidate, str):
+            return False
+        try:
+            return secrets.compare_digest(candidate, expected)
+        except TypeError:
+            # compare_digest rejects non-ASCII str inputs; malformed credentials
+            # are simply invalid, not an API error.
+            return False
+
+    def rpc_url_for(self, chain: str) -> Optional[str]:
+        """Return the configured RPC endpoint for one chain, never the full map."""
+        return self._rpc_urls.get(chain)
+
+    def with_rpc_url(self, chain: str, url: str) -> "GuardianConfig":
+        """Return a config copy with one RPC endpoint replaced or added."""
+        if not isinstance(chain, str) or not chain.strip():
+            raise ValueError("chain must be a non-empty string")
+        if not isinstance(url, str) or not url.strip():
+            raise ValueError("RPC URL must be a non-empty string")
+        return replace(self, _rpc_urls={**self._rpc_urls, chain: url})
 
 
 _config: Optional[GuardianConfig] = None
