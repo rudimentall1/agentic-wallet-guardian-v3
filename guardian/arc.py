@@ -39,15 +39,14 @@ ARC_PAYMENT_POLICY = {
 
 def arc_config(config: GuardianConfig) -> GuardianConfig:
     """Return an Arc-ready config without mutating the process-wide config."""
-    rpc_urls = dict(config.rpc_urls)
-    rpc_urls.setdefault(ARC_CHAIN, ARC_RPC_URL)
+    if config.rpc_url_for(ARC_CHAIN) is None:
+        config = config.with_rpc_url(ARC_CHAIN, ARC_RPC_URL)
     return replace(
         config,
         wallet_provider="rpc",
         simulation_provider="rpc",
         tx_builder_provider="rpc",
         decimals_provider="rpc",
-        rpc_urls=rpc_urls,
     )
 
 
@@ -94,14 +93,14 @@ def prepare_arc_payment(engine: DecisionEngine, intent: ActionIntent) -> Dict[st
     if decision.decision.value != "ALLOW":
         return result
 
-    built = engine.tx_builder.build(intent)
+    built = engine.build_transaction(intent)
     if built is None or built.to is None:
         result["preparation_error"] = "Guardian allowed the action, but no safe transaction could be built."
         return result
 
     from web3 import Web3
 
-    rpc_url = engine.decimals_provider.rpc_urls.get(ARC_CHAIN, ARC_RPC_URL) if hasattr(engine.decimals_provider, "rpc_urls") else ARC_RPC_URL
+    rpc_url = engine.rpc_url_for(ARC_CHAIN) or ARC_RPC_URL
     w3 = Web3(Web3.HTTPProvider(rpc_url, request_kwargs={"timeout": 5}))
     if int(w3.eth.chain_id) != ARC_CHAIN_ID:
         result["preparation_error"] = "Configured RPC is not Arc mainnet (chain ID 5042)."
