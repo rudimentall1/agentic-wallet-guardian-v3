@@ -104,7 +104,7 @@ class TestBuildTokenDecimalsProvider(unittest.TestCase):
         self.assertIsInstance(provider, NullTokenDecimalsProvider)
 
     def test_rpc_when_configured(self):
-        config = GuardianConfig(decimals_provider="rpc", rpc_urls={"ethereum": "http://fake"})
+        config = GuardianConfig(decimals_provider="rpc").with_rpc_url("ethereum", "http://fake")
         provider = build_token_decimals_provider(config)
         self.assertIsInstance(provider, RpcTokenDecimalsProvider)
 
