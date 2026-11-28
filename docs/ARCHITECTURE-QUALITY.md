@@ -45,3 +45,15 @@ Indexes are cached outside the repository. No source changes are made by the too
 - Only Python code is scanned. Solidity/on-chain code, ABI semantics, wallet signing, and live chain behavior are not analyzed.
 
 This is not a security audit. It does not check authorization correctness, cryptography, dependency CVEs, secrets, or runtime behavior. It does not replace the repository's existing tests, threat-model review, dependency review, or live evidence requirements.
+
+## Initial scan baseline — 2026-11-28
+
+The first completed scan is [Architecture Audit run #46113421905](https://github.com/rudimentall1/agentic-wallet-guardian-v3/actions/runs/46113421905) against source head `8d138e3f55683aef90392c011fd1c402a23a1a15`. The analyzer returned exit code `1` with **12 diagnostics** (1 module-cycle, 10 field-leak, 1 wide-directory). This is a review baseline, not a list of confirmed defects.
+
+- `GuardianConfig.agent_api_keys` and `rpc_urls`;
+- `EvaluationContext.intent` and `signals`;
+- `ActionIntent.metadata`;
+- `DecisionEngine` provider/history/policy dependencies.
+There is one cycle in `agentic-wallet-guardian-mcp::guardian`; inspect its import direction before changing it. The `tests/` directory is wide (30 entries).
+
+The JSON report and indexer stderr are available in [artifact 15250772415](https://github.com/rudimentall1/agentic-wallet-guardian-v3/actions/runs/46113421905/artifacts/15250772415), retained for 14 days. No application source was changed and no diagnostic was suppressed. Keep this as a dated snapshot rather than a claim about later commits.
