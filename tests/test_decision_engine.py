@@ -57,7 +57,7 @@ class TestDecisionEngine(unittest.TestCase):
             intent = ActionIntent(agent_id=agent_id, wallet=wallet, chain="ethereum",
                                    action_type="swap", to_token="USDC", amount=1)
             self.engine.evaluate(intent)
-            last_score = self.engine.reputation.score_for(agent_id)
+            last_score = self.engine.agent_history(agent_id)["reputation_score"]
         self.assertIsNotNone(last_score)
         self.assertGreaterEqual(last_score, 50.0)
 
@@ -274,12 +274,21 @@ class TestIntentVerificationWithRealDecimalsProvider(unittest.TestCase):
                     is_unlimited_approval=is_unlimited,
                 )
 
-        engine = DecisionEngine(config=config, simulation_engine=SimulationEngine(FakeSimulationProvider()))
+        from guardian.intelligence.token.decimals import RpcTokenDecimalsProvider
+        decimals_provider = RpcTokenDecimalsProvider(
+            timeout=config.provider_timeout_seconds,
+            rpc_url_for=config.rpc_url_for,
+        )
+        engine = DecisionEngine(
+            config=config,
+            simulation_engine=SimulationEngine(FakeSimulationProvider()),
+            decimals_provider=decimals_provider,
+        )
 
         fake_w3 = MagicMock()
         fake_w3.to_checksum_address.side_effect = lambda a: a
         fake_w3.eth.call.return_value = (6).to_bytes(32, byteorder="big")  # USDC-style 6 decimals
-        patcher = patch.object(engine.decimals_provider, "_client", return_value=fake_w3)
+        patcher = patch.object(decimals_provider, "_client", return_value=fake_w3)
         self._fake_w3 = patcher.start()
         self.addCleanup(patcher.stop)
         return engine
